@@ -1,0 +1,12 @@
+---
+- name: Check node connectivity
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Wait for SSH and Python
+      ansible.builtin.wait_for_connection:
+        timeout: 180
+
+    - name: Wait for cloud-init to finish
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
