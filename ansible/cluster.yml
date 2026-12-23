@@ -1,0 +1,142 @@
+---
+- name: Install Kubernetes
+  hosts: all
+  become: true
+  vars:
+    repo: https://pkgs.k8s.io/core:/stable:/v1.34/deb/
+    packages:
+      - kubeadm
+      - kubelet
+      - kubectl
+  tasks:
+    - name: Download repository key
+      ansible.builtin.get_url:
+        url: "{{ repo }}Release.key"
+        dest: /etc/apt/keyrings/kubernetes.asc
+        mode: "0644"
+
+    - name: Add Kubernetes repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/kubernetes.list
+        content: "deb [signed-by=/etc/apt/keyrings/kubernetes.asc] {{ repo }} /\n"
+
+    - name: Install packages
+      ansible.builtin.apt:
+        name: "{{ packages }}"
+        update_cache: true
+
+    - name: Hold package versions
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: hold
+      loop: "{{ packages }}"
+
+    - name: Enable kubelet
+      ansible.builtin.systemd:
+        name: kubelet
+        enabled: true
+
+- name: Set up control plane
+  hosts: control_plane
+  become: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  tasks:
+    - name: Get Kubernetes version
+      ansible.builtin.command: kubeadm version -o short
+      register: kubeadm_version
+      changed_when: false
+
+    - name: Initialize cluster
+      ansible.builtin.command: >
+        kubeadm init
+        --kubernetes-version={{ kubeadm_version.stdout }}
+        --skip-token-print
+        --apiserver-advertise-address={{ private_ip }}
+        --pod-network-cidr=10.244.0.0/16
+        --cri-socket=unix:///var/run/cri-dockerd.sock
+      args:
+        creates: /etc/kubernetes/admin.conf
+
+    - name: Install Flannel
+      ansible.builtin.command: >
+        kubectl apply -f https://github.com/flannel-io/flannel/releases/download/v0.27.4/kube-flannel.yml
+
+    - name: Create user certificates
+      ansible.builtin.shell: |
+        umask 077
+        config=$(kubeadm kubeconfig user --client-name={{ item }} --org=kubeadm:cluster-admins) &&
+        echo "$config" > /etc/kubernetes/{{ item }}.kubeconfig
+      args:
+        creates: /etc/kubernetes/{{ item }}.kubeconfig
+      loop: "{{ cluster_users }}"
+
+    - name: Read user configs
+      ansible.builtin.slurp:
+        src: "/etc/kubernetes/{{ item }}.kubeconfig"
+      loop: "{{ cluster_users }}"
+      register: user_configs
+      no_log: true
+
+- name: Join worker
+  hosts: workers
+  become: true
+  tasks:
+    - name: Check kubelet config
+      ansible.builtin.stat:
+        path: /etc/kubernetes/kubelet.conf
+      register: kubelet_config
+
+    - name: Get join command
+      ansible.builtin.command: kubeadm token create --print-join-command
+      delegate_to: control-plane
+      register: join_command
+      when: not kubelet_config.stat.exists
+      no_log: true
+
+    - name: Join cluster
+      ansible.builtin.command: "{{ join_command.stdout }} --cri-socket=unix:///var/run/cri-dockerd.sock"
+      when: not kubelet_config.stat.exists
+      no_log: true
+
+- name: Set up kubectl
+  hosts: all
+  become: true
+  tasks:
+    - name: Create config directories
+      ansible.builtin.file:
+        path: "/home/{{ item }}/.kube"
+        state: directory
+        owner: "{{ item }}"
+        group: users
+        mode: "0700"
+      loop: "{{ cluster_users }}"
+
+    - name: Copy user configs
+      ansible.builtin.copy:
+        content: "{{ item.content | b64decode }}"
+        dest: "/home/{{ item.item }}/.kube/config"
+        owner: "{{ item.item }}"
+        group: users
+        mode: "0600"
+      loop: "{{ hostvars['control-plane'].user_configs.results }}"
+      no_log: true
+
+- name: Check cluster
+  hosts: control_plane
+  become: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  tasks:
+    - name: Wait for nodes
+      ansible.builtin.command: kubectl wait --for=condition=Ready nodes --all --timeout=300s
+      changed_when: false
+
+    - name: Get nodes
+      ansible.builtin.command: kubectl get nodes -o wide
+      register: nodes
+      changed_when: false
+
+    - name: Show nodes
+      ansible.builtin.debug:
+        var: nodes.stdout_lines
