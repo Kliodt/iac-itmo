@@ -1,0 +1,13 @@
+---
+- name: Build Docker image
+  hosts: workers
+  become: true
+  tasks:
+    - name: Copy application
+      ansible.builtin.copy:
+        src: ../app/
+        dest: /opt/hello-world/
+
+    - name: Build image
+      ansible.builtin.command: docker build -t hello-world:1.0 /opt/hello-world
+
