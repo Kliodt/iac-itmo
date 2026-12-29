@@ -16,7 +16,7 @@ spec:
         kubernetes.io/hostname: worker
       containers:
         - name: hello-world
-          image: hello-world:1.0
+          image: hello-world:2.0
           imagePullPolicy: Never
           ports:
             - containerPort: 8080

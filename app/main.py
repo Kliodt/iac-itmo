@@ -3,10 +3,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 PAGE = b"""<!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>Hello World</title>
+    <title>Hello Version 2</title>
 </head>
 <body>
-    <h1>Hello World</h1>
+    <h1>Hello Version 2</h1>
 </body>
 </html>"""
 

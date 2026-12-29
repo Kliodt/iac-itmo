@@ -63,6 +63,8 @@ resource "yandex_compute_instance" "node" {
   zone        = each.value.zone
   platform_id = var.platform_id
 
+  allow_stopping_for_update = true
+
   resources {
     cores         = each.value.cores
     core_fraction = each.value.core_fraction

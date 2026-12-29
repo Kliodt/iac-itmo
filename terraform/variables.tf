@@ -30,7 +30,7 @@ variable "nodes" {
     cidr          = string
     memory        = number
     cores         = optional(number, 2)
-    core_fraction = optional(number, 20)
+    core_fraction = optional(number, 50)
     disk_size     = optional(number, 20)
     disk_type     = optional(string, "network-hdd")
   }))
@@ -39,12 +39,12 @@ variable "nodes" {
     control-plane = {
       zone   = "ru-central1-d"
       cidr   = "192.168.10.0/24"
-      memory = 4
+      memory = 6
     }
     worker = {
       zone   = "ru-central1-a"
       cidr   = "192.168.20.0/24"
-      memory = 2
+      memory = 4
     }
   }
 }

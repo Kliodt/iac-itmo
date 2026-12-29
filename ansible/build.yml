@@ -9,5 +9,5 @@
         dest: /opt/hello-world/
 
     - name: Build image
-      ansible.builtin.command: docker build -t hello-world:1.0 /opt/hello-world
+      ansible.builtin.command: docker build -t hello-world:2.0 /opt/hello-world
 
