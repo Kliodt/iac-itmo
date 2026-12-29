@@ -1,0 +1,15 @@
+---
+- name: Deploy application
+  hosts: control_plane
+  become: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  tasks:
+    - name: Apply Deployment and Service
+      ansible.builtin.command: kubectl apply -f -
+      args:
+        stdin: "{{ lookup('file', '../k8s/app.yml') }}"
+
+    - name: Wait for deployment
+      ansible.builtin.command: kubectl rollout status deployment/hello-world --timeout=120s
+      changed_when: false
